@@ -70,15 +70,12 @@ is lost (a watchdog in the MCU) should be considered.
 
 ## 2. New planning strategies
 
-The Pilz Industrial Motion Planner remains the most interesting strategy, precisely because it takes the **tangential velocity of the TCP** into account, which is the magnitude that matters 
-most for the process. The following alternatives could be explored, as complements or as replacements of specific steps of the workflow.
+The Pilz Industrial Motion Planner remains the most interesting strategy, precisely because it takes the **tangential velocity of the TCP** into account, which is the magnitude that matters most for the process. The following alternatives could be explored, as complements or as replacements of specific steps of the workflow.
 
 | Strategy | Type | Possible role | Comment |
 |----------|------|---------------|---------|
-| TOTG (*Time-Optimal Trajectory Generation*) | Time parametrization | Replace IPTP after the Cartesian interpolation | It is not a planner: it assigns timing to a geometric path, respecting 
-velocity and acceleration limits. It is available in MoveIt |
-| OMPL | Sampling-based planners | Motions outside the deposition (approach, retreat, travel between regions) | It does not follow a prescribed Cartesian path, so it is not suitable for the 
-deposition itself |
+| TOTG (*Time-Optimal Trajectory Generation*) | Time parametrization | Replace IPTP after the Cartesian interpolation | Assigns timing to a geometric path. It is available in MoveIt |
+| OMPL | Sampling-based planners | Motions outside the deposition (approach, retreat, travel between regions) | It does not follow a prescribed Cartesian path |
 | Pilz `PTP` | Point-to-point planner | Travel motions between deposition paths | Same planner as the one used for deposition |
 | Pilz `CIRC` | Circular planner | Arcs of the G-code (`G2`, `G3`) | It would avoid approximating arcs with many short linear segments |
 | Pilz sequences with blending | Pilz, `blend_radius` > 0 | Continuous motion through the waypoints | See [section 3](#3-detailed-dynamic-characterization) |
@@ -87,9 +84,7 @@ deposition itself |
 Two more ideas concern the **execution** instead of the planning:
 
 - **Cartesian controllers:** following the Cartesian path directly at controller level, instead of converting it to joint trajectories.
-- **Forwarding to the robot controller:** the Universal Robots driver includes a passthrough trajectory controller that forwards trajectories to the own motion engine of the robot. It would 
-make it possible to compare the ROS 2 workflow with the native behavior of the robot, which is the way the dynamic behavior was studied until now. The supported trajectory types depend on the 
-version of the driver and have to be checked.
+- **Forwarding to the robot controller:** the Universal Robots driver includes a passthrough trajectory controller that forwards trajectories to the own motion engine of the robot. It would make it possible to compare the ROS 2 workflow with the native behavior of the robot, which is the way the dynamic behavior was studied until now. The supported trajectory types depend on the version of the driver and have to be checked.
 
 > [!NOTE]
 > Any new strategy should be evaluated with the same criteria used in this work: control of the TCP velocity, handling of the time parametrization, and behavior with respect to the joint 
@@ -99,8 +94,7 @@ limits.
 
 ## 3. Detailed dynamic characterization
 
-The experimental validation studied the influence of the velocity scaling and the estimation of `max_trans_vel`. A systematic characterization would extend it to the rest of the parameters of 
-the workflow, and would also help to define the **technological limits of the process**, that is, the velocities and accelerations that the system can actually track.
+The experimental validation studied the influence of the velocity scaling and the estimation of `max_trans_vel`. A systematic characterization would extend it to the rest of the parameters of the workflow, and would also help to define the **technological limits of the process**, that is, the velocities and accelerations that the system can actually track.
 
 ### 3.1 Parameters to study
 
@@ -108,8 +102,7 @@ the workflow, and would also help to define the **technological limits of the pr
 |-----------|-------|---------------|
 | `velocity_scaling`, `acceleration_scaling` | Cartesian planner (IPTP) | Influence on the planned profile and on the setpoint actually reached during the execution |
 | `blend_radius` | Pilz sequence | Continuity of the velocity, deviation from the nominal path and limits of the radius (see below) |
-| `max_trans_vel` | `pilz_cartesian_limits.yaml` | Sweep of values using the [workflow](validation.md#5-workflow-for-a-new-trajectory), comparing the measured and the commanded velocity of 
-the TCP |
+| `max_trans_vel` | `pilz_cartesian_limits.yaml` | Compare the measured and the commanded velocity of the TCP |
 | `max_trans_acc`, `max_trans_dec`, `max_rot_vel` | `pilz_cartesian_limits.yaml` | Duration of the ramps of the velocity profile and their effect at the waypoints |
 | `eef_step`, `jump_threshold` | `computeCartesianPath()` | Resolution of the interpolation and detection of discontinuities in joint space |
 | Tracking tolerance | `scaled_joint_trajectory_controller` | Behavior when the tracking error grows, and aborted executions |
@@ -121,12 +114,10 @@ joint, tracking error and total duration.
 
 ### 3.2 The `blend_radius` parameter
 
-In the current implementation the sequences are built with `blend_radius = 0.0`. In that case the segments are simply concatenated, and since each `LIN` segment starts and ends at rest, 
-the velocity of the TCP goes to zero at every waypoint.
+In the current implementation the sequences are built with `blend_radius = 0.0`. In that case the segments are simply concatenated. 
 
 > [!NOTE]
-> The stops can be very short. A ramp lasts approximately the velocity divided by the acceleration, which for low velocities and high acceleration limits is a few milliseconds, so the motion 
-can look continuous. Checking the planned velocities at the waypoints, and the values of `pilz_cartesian_limits.yaml`, would confirm it. 
+> Checking the planned velocities at the waypoints, and the values of `pilz_cartesian_limits.yaml`, would confirm if there is s velocity rest between eacg concatenated segment. 
 
 Using a `blend_radius` greater than zero would make the robot pass next to each waypoint without stopping, which is closer to what a continuous deposition needs. 
 Several aspects have to be studied:
@@ -134,12 +125,9 @@ Several aspects have to be studied:
 - **Geometric deviation:** with blending, the TCP does not pass exactly through every waypoint. There is a trade-off between the continuity of the velocity and the fidelity to the nominal path.
 - **Constraints of the planner:** the blend radius of the last item of a sequence has to be zero, and the radius of consecutive items cannot overlap. In practice, each segment has to be 
 longer than the sum of the radius of its neighbors, so denser waypoints require smaller radius.
-- **Short segments:** the profile of a very short segment may not reach `max_trans_vel`, so the measured velocity of the TCP could be lower than the setpoint. It has to be compared with the 
-logs.
+- **Short segments:** the profile of a very short segment may not reach `max_trans_vel`, so the measured velocity of the TCP could be lower than the setpoint. It has to be compared with the logs.
 - **Effect on the extrusion:** a continuous velocity of the TCP simplifies the synchronization with the extruder described in [section 1](#1-integration-of-the-peripherals-via-micro-ros).
 
 ### 3.3 Technological limits of the process
 
-Beyond the limits of the robot, the process has its own limits: the maximum flow that the extruder and the hotend can deliver, the response time of the temperature control, and the velocities 
-at which the deposition remains uniform. Combining the dynamic characterization of the robot with the integration of the peripherals would make it possible to define the real operating range 
-of the system.
+Beyond the limits of the robot, the process has its own limits: the maximum flow that the extruder and the hotend can deliver, the response time of the temperature control, and the velocities at which the deposition remains uniform. Combining the dynamic characterization of the robot with the integration of the peripherals would make it possible to define the real operating range of the system.
