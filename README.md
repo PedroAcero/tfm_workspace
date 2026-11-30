@@ -263,7 +263,7 @@ https://github.com/user-attachments/assets/d3f98c0b-bcc9-4f4c-9425-575a91952ca3
 
 ### System architecture
 
-The diagram below shows a simplified view of the proposed architecture. Everything inside the dashed blue frame runs on the control PC under ROS 2, while the UR10 robot, its Teach Pendant and the extrusion hardware are external to it.
+The diagram below shows a simplified view of the proposed architecture. Everything inside the blue frame runs on the control PC under ROS 2, while the UR10 robot, its Teach Pendant and the extrusion hardware are external to it.
 
 <div align="center">
   <img src="src/docs/images/esquema_final(1).png" alt="Simplified system architecture" width="90%">
@@ -275,7 +275,7 @@ The diagram below shows a simplified view of the proposed architecture. Everythi
 
 The process starts with a **G-code file**, which is handled by the `npam_trajectory` package. This package reads the G-code, plans the path, applies the time parametrization and synchronizes the robot motion with the extrusion and temperature control.
 
-The resulting path is passed to **MoveIt 2**, which plans the motion according to the robot kinematics and constraints, and sends the trajectory to the Joint Trajectory Controller of the **Universal Robots driver** (`ur_driver`). The driver communicates with the UR10 through the Teach Pendant, where the `external_control.urp` program must be running, and also provides the dashboard interface, the I/O and status controller, and the joint state and TCP pose broadcasters. These broadcasters feed `ur_description`, so that **RViz 2** displays the robot model and the planned motions.
+The resulting path is passed to **MoveIt 2**, which plans the motion according to the robot kinematics and constraints, and sends the trajectory to the *Joint Trajectory Controller* of the **Universal Robots driver** (`ur_driver`). The driver communicates with the UR10 through the Teach Pendant, where the `external_control.urp` program must be running, and also provides the dashboard interface, the I/O and status controller, and the joint state and TCP pose broadcasters. These broadcasters feed `ur_description`, so that **RViz 2** displays the robot model and the planned motions.
 
 In parallel, the **micro-ROS agent** connects the ROS 2 system with a microcontroller (MCU), which is responsible for the extruder control and the temperature control of the hotend.
 
