@@ -13,7 +13,7 @@ This document covers four main areas:
 3. **SRDF configuration:** definition of planning groups, reference configurations and collision-checking rules.
 4. **Environment adaptation:** guidelines for transferring the configuration to another robot or station layout.
 
-For installation and workspace setup instructions, refer to the [Quick start](../../README.md#installation).
+For installation and workspace setup instructions, refer to the [Quick start](../../README.md#installation). For trajectory planning strategy explanation, refer to the [Planning strategies doumentation](planning.md), and for testing and validation refer to the [Testing documentation](validation.md).
 
 > [!IMPORTANT]
 > The modified packages are built and installed within the project workspace, taking precedence over the corresponding system-installed versions. After modifying any of the configuration or description files, rebuild the workspace and source the installation again.
@@ -68,6 +68,8 @@ The parameters d<sub>1</sub>, a<sub>2</sub>, a<sub>3</sub>, d<sub>4</sub>, d<sub
 
 **Modified parameters:**
 
+<div align="center">
+ 
 | D-H parameter | Field in `.yaml` | Nominal value | Calibrated value | Difference |
 |:---:|:---:|:---:|:---:|:---:|
 | d1 | `shoulder.z` | 0.1273 m | 0.128131 m | +0.83 mm |
@@ -77,6 +79,8 @@ The parameters d<sub>1</sub>, a<sub>2</sub>, a<sub>3</sub>, d<sub>4</sub>, d<sub
 | d5 | `wrist_2.y` | -0.1157 m | -0.115833 m | -0.13 mm |
 | d6 | `wrist_3.y` | 0.0922 m | 0.092289 m | +0.09 mm |
 | - | `wrist_1.y` | 0 m | 0.001521 m | +1.52 mm |
+
+</div>
 
 Although the differences are relatively small, they can affect the accuracy of the tool position. This is particularly relevant in additive manufacturing, where the relative position and orientation of the deposition surface must be represented consistently.
 
@@ -94,9 +98,9 @@ ros2 launch ur_description view_ur.launch.xml ur_type:=ur10
 This command launches the robot model visualization in RViz, allowing the updated kinematic structure and the added manufacturing station elements to be inspected. It provides a straightforward way to verify the URDF modifications before integrating the model into the MoveIt 2 planning environment.
 
 <div align="center">
-  <img src="images/new srefs.png" alt="Modified model in RViz 2" width="75%">
+  <img src="images/new srefs.png" alt="Modified model in RViz" width="75%">
   <br>
-  <sub><b>Figure 2.</b> Modified model in RViz 2: UR10 with the coordinate frames of the kinematic chain.</sub>
+  <sub><b>Figure 2.</b> Modified model in RViz: UR10 with the coordinate frames of the kinematic chain.</sub>
 </div>
 <br>
 
@@ -107,12 +111,16 @@ The default joint velocity limits were reduced to obtain more controlled robot m
 
 The modifications were implemented in [joint_limits.yaml](../../src/Universal_Robots_ROS2_Description/config/ur10/joint_limits.yaml). MoveIt 2 uses these limits when time-parameterizing planned trajectories, ensuring that the resulting joint velocities do not exceed the configured maximum values.
 
+<div align="center">
+
 | Parameter | Joint | Nominal value | Modified value | Reduction |
 |-----------|:-----:|:---:|:---:|:---:|
 | Maximum velocity | Shoulder link | 120 °/s | 20 °/s | 83 % |
 | Maximum velocity | Elbow | 180 °/s | 120 °/s | 33 % |
 | Maximum velocity | Wrist 2 | 180 °/s | 120 °/s | 33 % |
 | Maximum velocity | Wrist 3 | 180 °/s | 120 °/s | 33 % |
+
+</div>
 
 The shoulder velocity was reduced more significantly than the other joints, limiting the overall speed of the robot during the initial tests.
 
@@ -131,9 +139,9 @@ Unlike conventional robotic additive manufacturing configurations in which the e
 
 **Implemented modifications**
 
-The printing bed was added as a new link after *tool0*, connected through a fixed joint. Consequently, its position and orientation are determined by the robot configuration.
+The printing bed was added as a new link after <code>tool0</code>, connected through a fixed joint. Consequently, its position and orientation are determined by the robot configuration.
 
-Conversely, the station table and extruder bar were added as elements external to the robot kinematic chain. They are attached to the world reference frame through fixed joints, so their positions remain unchanged when the robot moves.
+In addition, the station table and extruder bar were added as elements external to the robot kinematic chain. They are attached to the world reference frame through fixed joints, so their positions remain unchanged when the robot moves.
 
 The integration of the new elements also required extending the robot's frame structure. The resulting [URDF description](../../src/Universal_Robots_ROS2_Description/urdf/ur_macro.xacro) can be summarized as follows:
 
@@ -187,12 +195,12 @@ Several typical joint configurations were stored in the SRDF, such as `HOME`, `U
 
 ### 3.3 Allowed collision matrix
 
-MoveIt 2 uses the Allowed Collision Matrix (ACM) to determine which pairs of robot links and environment objects must be checked for collisions.
+MoveIt 2 uses the Allowed Collision Matrix to determine which pairs of robot links and environment objects must be checked for collisions.
 
 When new elements are added to the URDF, the collision configuration must also be reviewed. Otherwise, the planning scene may report collisions between elements that are expected to be in contact or may perform unnecessary collision checks (the red robot alerts you that a collision is taking place). The main modifications concerned two types of pairs:
 
 - **Adjacent elements in the kinematic chain:** selected pairs of consecutive links were excluded from collision checking because there is a expected contact that represents no danger for the equipment or the environment.
-- **Elements that can never collide:** pairs of elements whose relative position never changes, such as the station table and the extruder bar, which are both fixed to `world`.
+- **Elements that can never collide:** pairs of elements whose relative position never changes, such as the extruder bar and the `base_link`, which are both fixed to `world`.
 
 These exclusions reduce unnecessary collision checks and make the calculations easier for the trajectory planner.
 
