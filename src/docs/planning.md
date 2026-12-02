@@ -6,7 +6,7 @@ Two alternative planning strategies have been implemented within the `npam_traje
 
 Particular attention is paid to the dynamic behavior of the system. Since the UR10 moves the printing bed beneath a fixed extruder, the relative motion between the printing surface and the nozzle is a key parameter for the deposition process. In a non-planar additive manufacturing process, the **linear velocity of the TCP** has to be controlled precisely. In order to obtain a uniform deposition, the extrusion rate has to be consistent with that speed. This is the main parameter used to compare the two strategies.
 
-The document covers the overall system architecture, the trajectory planning workflow and the implementation of both strategies. For installation instructions, see the [Quick start](../../README.md#quick-start), and for the robot model and planning environment configuration, see [simulation environment](simulation.md).
+The document covers the overall system architecture, the trajectory planning workflow and the implementation of both strategies. For installation instructions, see the [Quick start](../../README.md#quick-start), and for the robot model and planning environment configuration, see [simulation environment](simulation.md). For the experimental validation of this strategies, see [Testing and Results](validation.md). 
 
 ## Overview
 
@@ -52,10 +52,8 @@ The following ROS 2 interfaces are used by the implemented planning strategies:
 | `/execute_trajectory` | Action | Both | Requests the execution of a planned trajectory using `MoveGroupExecuteTrajectoryAction` |
 
 > [!NOTE]
-> The `scaled_joint_trajectory_controller` takes into account the speed scaling set on the Teach Pendant. When characterizing the dynamic behavior of the robot, keep in mind that the speed slider of the Teach Pendant can modify the real execution speed of a trajectory.
-
-> [!NOTE]
-> For additional details and complete information, refer to the oficial `ur_driver` [documentation](https://docs.universal-robots.com/Universal_Robots_ROS_Documentation/rolling/index.html#).
+> The `scaled_joint_trajectory_controller` takes into account the speed scaling set on the Teach Pendant. When characterizing the dynamic behavior of the robot, keep in mind that the speed slider of the Teach Pendant can modify the real execution speed of a trajectory. For additional details, refer to the oficial `ur_driver` [documentation](https://docs.universal-robots.com/Universal_Robots_ROS_Documentation/rolling/index.html#).
+> 
 ---
 
 ## 2. Common input: G-code
@@ -70,7 +68,7 @@ Each pose contains the Cartesian position {X,Y,Z}, read from the `X`, `Y` and `Z
 
 ## 3. Planner A: Cartesian interpolation
 
-The first strategy uses the *Cartesian Path Computation* functionality provided by MoveIt 2 through `computeCartesianPath()`. It calculates a geometric path by interpolating in cartesian space through the input waypoints, starting from the current state of the robot, and solving the inverse kinematics at each interpolated pose. The resulting joint-space path is subsequently processed through a time parametrization algorithm to obtain a trajectory suitable for execution. 
+The first strategy uses the *Cartesian Path Computation* functionality provided by MoveIt 2 through the class method `computeCartesianPath()` ([link](https://docs.ros.org/en/jade/api/moveit_ros_planning_interface/html/classmoveit_1_1planning__interface_1_1MoveGroup.html)). It calculates a geometric path by interpolating in cartesian space through the input waypoints, starting from the current state of the robot, and solving the inverse kinematics at each interpolated pose. The resulting joint-space path is subsequently processed through a time parametrization algorithm to obtain a trajectory suitable for execution. 
 
 ```mermaid
 flowchart LR
@@ -119,7 +117,7 @@ The result of this step is a **geometric trajectory in joint space**, $\{Q_0, Q_
 
 ### 3.3 Time parametrization
 
-In order to obtain a trajectory that the robot can execute, timestamps, velocities and accelerations must be assigned to the calculated geometric path. This is done with the **Iterative Parabolic Time Parameterization (IPTP)** algorithm provided by MoveIt 2. The time parametrization stage:
+In order to obtain a trajectory that the robot can execute, timestamps, velocities and accelerations must be assigned to the calculated geometric path. This is done with the **Iterative Parabolic Time Parameterization (IPTP)** algorithm provided by MoveIt 2 ([link](https://docs.ros.org/en/jade/api/moveit_core/html/classtrajectory__processing_1_1IterativeParabolicTimeParameterization.html)). The time parametrization stage:
 
 - Assigns timestamps, velocities and accelerations to the geometric trajectory.
 - Takes into account the joint limits defined in the robot model, those modified in `ur_description`.
@@ -137,7 +135,7 @@ The final result is a continuous trajectory: $q(t), \dot{q}(t), \ddot{q}(t), t$.
 
 ## 4. Planner B: Pilz Industrial Motion Planner
 
-The second strategy uses the **Pilz Industrial Motion Planner**, specifically its `LIN` motion command. Unlike the previous approach, the planner defines the motion directly in cartesian space and incorporates time parametrization into the planning process.
+The second strategy uses the **Pilz Industrial Motion Planner**, specifically its `LIN` motion command ([link](https://docs.ros.org/en/melodic/api/moveit_tutorials/html/doc/pilz_industrial_motion_planner/pilz_industrial_motion_planner.html)). Unlike the previous approach, the planner defines the motion directly in cartesian space and incorporates time parametrization into the planning process.
 
 The input waypoints are converted into a sequence of linear motion commands, one for each waypoint. The first one starts from the current state of the robot and reaches P<sub>0</sub>; each following one starts from the end of the previous one.
 
@@ -200,7 +198,7 @@ Pilz assumes the same acceleration ratio for the translational and rotational tr
 The output is a **single timed trajectory** built from the N+1 linear motion segments: $q(t), \dot{q}(t), \ddot{q}(t), t$.
 
 > [!NOTE]
-> Each `LIN` segment is planned independently, starting from the end state of the previous one, and the results are concatenated. In this implementation `blend_radius = 0.0` for every segment, so no blending is applied. Each segment starts and ends at zero velocity, therefore the planned velocity of the concatenated trajectory returns to zero at every waypoint (to be confirmed by plotting the TCP velocity). A blend radius greater than zero removes these stops at the cost of cutting corners. Blend radii must be non-negative and must not overlap, and the radius of the last segment must be zero.
+> Each `LIN` segment is planned independently, starting from the end state of the previous one, and the results are concatenated. In this implementation `blend_radius = 0.0` for every segment, so no blending is applied. In theory, each segment should start and end at zero velocity, therefore the planned velocity of the concatenated trajectory returns to zero at every waypoint (to be confirmed by plotting the TCP velocity, in experimental validation it looks a smooth trajectory). A blend radius greater than zero removes these stops at the cost of cutting corners. 
 
 ### 4.4 Characteristics
 
@@ -208,9 +206,13 @@ The output is a **single timed trajectory** built from the N+1 linear motion seg
 - **Disadvantage:** the workflow is more complex. Since the velocity profile is defined in cartesian space, the joint velocities needed to follow it depend on the geometry of the path. The planner checks them against the joint limits and the planning fails if they are exceeded, but an unsuitable TCP velocity can still leave the joints operating close to their limits.
 - **Limitation:** `max_trans_vel` is an upper bound, not a set-point. With `blend_radius = 0` every segment starts and ends at rest, so the maximum velocity is only reached on segments longer than:
 
+<div align="center">
+
   $$d_{min} = \frac{v^2}{2}\left(\frac{1}{a} + \frac{1}{|dec|}\right)$$
 
-  with $v$ = `max_trans_vel`, $a$ = `max_trans_acc` and $dec$ = `max_trans_dec`. On shorter segments the profile is triangular, and the average TCP velocity is lower than `max_trans_vel` and not constant.
+</div>
+
+with $v$ = `max_trans_vel`, $a$ = `max_trans_acc` and $dec$ = `max_trans_dec`. On shorter segments the profile is triangular, and the average TCP velocity is lower than `max_trans_vel` and not constant.
 
 > [!NOTE]
 > According to the Pilz documentation, the planner uses the strictest combination of all the joint limits as a common limit for all joints. With the modified limits of this project (see [simulation environment](simulation.md)), this should be taken into account when interpreting the results.
