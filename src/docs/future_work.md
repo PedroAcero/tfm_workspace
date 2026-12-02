@@ -15,8 +15,7 @@ on the planning strategies of [Trajectory Planning](planning.md) and on the resu
 
 ## 1. Integration of the peripherals via micro-ROS
 
-The architecture already includes a micro-ROS agent that connects ROS 2 with a microcontroller (MCU), which is responsible for the extruder and for the temperature control. The next step 
-is to integrate the control of these peripherals (the extruder and the thermocouple) in the execution workflow, **synchronized with the motion of the robot**.
+The architecture already includes a micro-ROS agent that connects ROS 2 with a microcontroller (MCU), which is responsible for the extruder and for the temperature control. The next step is to integrate the control of these peripherals (the extruder and the thermocouple) in the execution workflow, **synchronized with the motion of the robot**.
 
 ### 1.1 Proposed approach
 
@@ -34,12 +33,8 @@ would come from the G-code itself.
 
 ### 1.2 Points to address
 
-- **Information from the G-code:** slicers usually encode the extruded amount and the feed rate in the motion commands (`E` and `F` words of `G1`) and the temperature in dedicated commands 
-(`M104`, `M109`). The function `gcode_reader()` would have to extract this information together with the waypoints, and has to send the extruder speed and thermocouple activation data to 
-topics yet to be designed.
-- **Relation with the TCP velocity:** to keep a uniform bead, the extrusion rate has to be consistent with the tangential velocity of the TCP. By conservation of volume, the filament 
-feed speed is the TCP speed multiplied by the ratio between the cross-section of the deposited bead and the cross-section of the filament. This is why `max_trans_vel` is the key parameter 
-of the NPAM process.
+- **Information from the G-code:** slicers usually encode the extruded amount and the feed rate in the motion commands (`E` and `F` words of `G1`) and the temperature in dedicated commands (`M104`, `M109`). The function `gcode_reader()` would have to extract this information as well as the waypoints, and has to send the extruder speed and thermocouple activation data to topics yet to be designed. Inspect the [G-code file](../../src/npam_trajectory/trayectorias/short_generated_gcode_medio_estrella_poses.gcode) used during this project.
+- **Relation with the TCP velocity:** to keep a uniform material deposition, the extrusion rate has to be consistent with the tangential velocity of the TCP. By conservation of volume, the filament feed speed is the TCP speed multiplied by the ratio between the cross-section of the deposited bead and the cross-section of the filament. This is why `max_trans_vel` is the key parameter of the NPAM process.
 
 $$\dot{q}_{in} =  \frac{\pi \, \phi^2}{4} * f$$ and $$\dot{q}_{out} = △h * w * u$$
 
@@ -58,13 +53,9 @@ $$f = \frac{4 * △h * w}{\pi * \phi^2} * u$$
 | $w$ | Width of the bead | mm |
 | $\dot{q}$ | Volumetric flow rate | mm³/s |
 
-- **Synchronization:** the extrusion has to start and stop in coordination with the execution of the trajectory, and its speed should follow the real velocity of the TCP. The planner may 
-introduce additional waypoints during trajectory computation. Therefore, the proposed solution must account for this behavior and ensure that the extruder speed especified in the G-Code 
-file is maintained between each pair of consecutive points.
-- **Temperature:** The thermocouple must act as a process interlock, preventing the robot from moving or starting filament extrusion until the nozzle reaches the target temperature. This 
-ensures that the manufacturing process only begins once the required temperature has been reached.
-- **Safety:** if the trajectory is interrupted, for example by a disconnection of the External Control, the extruder has to stop. A mechanism that stops the extrusion when the communication 
-is lost (a watchdog in the MCU) should be considered.
+- **Synchronization:** the extrusion has to start and stop in coordination with the execution of the trajectory, and its speed should follow the real velocity of the TCP. The planner may introduce additional waypoints during trajectory computation. Therefore, the proposed solution must account for this behavior and ensure that the extruder speed especified in the G-Code file is maintained between each pair of consecutive points.
+- **Temperature:** The thermocouple must act as a process interlock, preventing the robot from moving or starting filament extrusion until the nozzle reaches the target temperature. This ensures that the manufacturing process only begins once the required temperature has been reached.
+- **Safety:** if the trajectory is interrupted, for example by a disconnection of the External Control, the extruder has to stop. A mechanism that stops the extrusion when the communication is lost (a watchdog in the MCU) should be considered.
 
 ---
 
@@ -81,14 +72,13 @@ The Pilz Industrial Motion Planner remains the most interesting strategy, precis
 | Pilz sequences with blending | Pilz, `blend_radius` > 0 | Continuous motion through the waypoints | See [section 3](#3-detailed-dynamic-characterization) |
 | Optimization-based planners (STOMP, CHOMP) | Joint-space optimization | Smoother joint motions | They do not control the TCP velocity natively |
 
-Two more ideas concern the **execution** instead of the planning:
+Two more ideas concern the trajectory execution:
 
 - **Cartesian controllers:** following the Cartesian path directly at controller level, instead of converting it to joint trajectories.
-- **Forwarding to the robot controller:** the Universal Robots driver includes a passthrough trajectory controller that forwards trajectories to the own motion engine of the robot. It would make it possible to compare the ROS 2 workflow with the native behavior of the robot, which is the way the dynamic behavior was studied until now. The supported trajectory types depend on the version of the driver and have to be checked.
+- **Forwarding to the robot controller:** the *Universal Robots driver* includes a passthrough trajectory controller that forwards trajectories to the own motion engine of the robot. It would make it possible to compare the ROS 2 workflow with the native behavior of the robot, which is the way the dynamic behavior was studied until now. The supported trajectory types depend on the version of the driver and have to be checked.
 
 > [!NOTE]
-> Any new strategy should be evaluated with the same criteria used in this work: control of the TCP velocity, handling of the time parametrization, and behavior with respect to the joint 
-limits.
+> Any new strategy should be evaluated with the same criteria used in this work: control of the TCP velocity, handling of the time parametrization, and behavior with respect to the joint limits.
 
 ---
 
@@ -109,22 +99,20 @@ The experimental validation studied the influence of the velocity scaling and th
 | Speed scaling of the Teach Pendant | Robot | Effect on the real execution time of a trajectory |
 | Density of the waypoints | G-code | Effect of the length of the segments on the velocity profile |
 
-Suggested metrics: error between the planned and the commanded motion, whether the commanded velocity reaches its setpoint, velocity of the TCP in m/s, relative use of the limit of each 
-joint, tracking error and total duration.
+Suggested metrics: error between the planned and the commanded motion, whether the commanded velocity reaches its setpoint, velocity of the TCP in m/s, relative use of the limit of each joint, tracking error and total duration.
 
 ### 3.2 The `blend_radius` parameter
 
 In the current implementation the sequences are built with `blend_radius = 0.0`. In that case the segments are simply concatenated. 
 
 > [!NOTE]
-> Checking the planned velocities at the waypoints, and the values of `pilz_cartesian_limits.yaml`, would confirm if there is s velocity rest between eacg concatenated segment. 
+> Checking the planned velocities at the waypoints, and the values of `pilz_cartesian_limits.yaml`, would confirm if there is s velocity rest between each concatenated segment. 
 
 Using a `blend_radius` greater than zero would make the robot pass next to each waypoint without stopping, which is closer to what a continuous deposition needs. 
 Several aspects have to be studied:
 
 - **Geometric deviation:** with blending, the TCP does not pass exactly through every waypoint. There is a trade-off between the continuity of the velocity and the fidelity to the nominal path.
-- **Constraints of the planner:** the blend radius of the last item of a sequence has to be zero, and the radius of consecutive items cannot overlap. In practice, each segment has to be 
-longer than the sum of the radius of its neighbors, so denser waypoints require smaller radius.
+- **Constraints of the planner:** the blend radius of the last item of a sequence has to be zero, and the radius of consecutive items cannot overlap. In practice, each segment has to be longer than the sum of the radius of its neighbors, so denser waypoints require smaller radius.
 - **Short segments:** the profile of a very short segment may not reach `max_trans_vel`, so the measured velocity of the TCP could be lower than the setpoint. It has to be compared with the logs.
 - **Effect on the extrusion:** a continuous velocity of the TCP simplifies the synchronization with the extruder described in [section 1](#1-integration-of-the-peripherals-via-micro-ros).
 
