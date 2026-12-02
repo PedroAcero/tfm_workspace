@@ -21,10 +21,14 @@ This document collects the preparation steps, the tests carried out on the real 
 
 The tests can be run on the real robot or on the *URSim simulator*. The only difference in the launch commands is the IP address of the robot.
 
+<div align="center">
+
 | Environment | `robot_ip` | Notes |
 |-------------|:----------:|-------|
 | Real UR10 | `192.168.0.9` | Requires the network configuration of the next section |
 | URSim (Docker) | `192.168.56.101` | Optional, see [section 1.4](#14-optional-simulated-robot-ursim) |
+
+</div>
 
 ### 1.2 Network configuration (real robot)
 
@@ -53,7 +57,7 @@ In addition to this, the user name of the computer used has to be added.
 
 1. Disable the WiFi and any other active network interface that uses the same IP range.
 2. Create a new Ethernet connection with the following parameters:
-
+    
 | Parameter | Value |
 |-----------|:-----:|
 | IPv4 mode | Manual |
@@ -175,7 +179,7 @@ ros2 service list
 
 ### 3.3 Monitoring the state of the robot
 
-During the tests, the state of the robot should be checked from time to time. A timeout that disconnects the External Control had been reported, so it's important to check the ROS driver terminal if any warning message. To solve this, yo have to close the ROS driver terminal (Ctrl + C) and re-run the driver and the External Control program. 
+During the tests, the state of the robot should be checked from time to time. A timeout that disconnects the External Control had been reported, so it's important to check the ROS driver terminal if any warning message. To solve this, yo have to close the ROS driver terminal and re-run the driver and the External Control program. 
 
 **Program state**
 
@@ -382,7 +386,8 @@ After running Pilz, the joint velocities should be checked against the limits (s
 
 ## 6. Results
 
-The tests were carried out with a trajectory with a **continuous surface** and it allows the **dynamic characterization of the joints at the ends** of the kinematic chain.
+The tests were carried out with a trajectory with a continuous surface and it allows the dynamic characterization of the final joints of the kinematic chain, specially `tool0` and
+the printing bed `cama_impresion`, where the material deposition has to be controlled with precision.
 
 <div align="center">
   <img src="images/trayectoria.jpg" alt="Half-spring trajectory performed during the tests " width="25%">
@@ -390,9 +395,9 @@ The tests were carried out with a trajectory with a **continuous surface** and i
   <sub><b>Figure 1.</b> Planned and commanded joint velocity with a velocity scaling of 90 % and an acceleration scaling of 20 %.</sub>
 </div>
 
-### 6.1 Cartesian interpolation: influence of the scaling
+### 6.1 Cartesian interpolation: influence of the scaling factor
 
-For a single calculated trajectory, the velocity scaling was varied to study its influence on the execution. Figures 1 and 2 compare the planned velocity of a joint, which has a trapezoidal profile, with the commanded velocity recorded during the execution. <!-- TODO: indicate which joint is plotted and the trajectory used -->
+For a single calculated trajectory, the velocity scaling was varied to study its influence on the execution. Figures 1 and 2 compare the planned velocity of a joint, which has a trapezoidal profile, with the commanded velocity recorded during the execution.
 
 <div align="center">
   <img src="images/New 90-0.2.png" alt="Planned and commanded velocity, velocity scaling 90 %, acceleration scaling 20 %" width="90%">
@@ -410,14 +415,16 @@ For a single calculated trajectory, the velocity scaling was varied to study its
 
 <br>
 
-In both figures the commanded velocity follows the shape of the plan but with a smoother profile, and its peaks are below the plateau of the planned trapezoid. Comparing all the scaling values tested, the commanded velocity reaches the setpoint of the trapezoidal profile in only one of them. <!-- TODO: indicate which combination of scaling values -->
+In both figures the commanded velocity follows the shape of the plan but with a smoother profile, and its peaks are below the plateau of the planned trapezoid. Comparing all the scaling values tested, the commanded velocity reaches the setpoint of the trapezoidal profile in only one of them. This limit on the scaling factor is important to characterise dynamically the robot during the NPAM process.
 
 > [!NOTE]
 > Studying the technological limits of the process, that is, the velocities and accelerations that the system can actually track, is proposed as future work.
 
 ### 6.2 Pilz: estimating `max_trans_vel`
 
-The first step of the Pilz workflow is to estimate the limit of the Cartesian velocity. To quantify how much margin the trajectory leaves, the Pilz planner was run on the study trajectory with a **very low value of `max_trans_vel` (0.01 m/s)**, and the maximum velocity reached by each joint was compared with its configured limit.
+The first step of the Pilz workflow is to estimate the limit of the Cartesian velocity. To quantify how much margin the trajectory leaves, the Pilz planner was run on the study trajectory with a very low value of `max_trans_vel` (0.01 m/s), and the maximum velocity reached by each joint was compared with its configured limit.
+
+<div align="center">
 
 | Joint | Maximum velocity (°/s) | Configured limit (°/s) | Relative use (%) |
 |-------|:---:|:---:|:---:|
@@ -428,6 +435,7 @@ The first step of the Pilz workflow is to estimate the limit of the Cartesian ve
 | Wrist 2 | 0.828 | 120 | 0.69 |
 | **Wrist 3** | **15.876** | 120 | **13.23** |
 
+</div>
 
 The limiting joint is the last one, **`wrist_3`**, which uses 13.23 % of its limit, while the next one (`shoulder_pan`) uses 3.83 %. 
 
